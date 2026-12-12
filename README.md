@@ -1,85 +1,215 @@
-Contract-to-Invoice Automation Agent
-An enterprise AI agent built on Kogo OS that automates end-to-end invoice generation from unstructured staffing contracts (PDF/SOW) and workforce spreadsheets (Excel/CSV). By combining LLM-based extraction with deterministic rule validation and persistent memory, the system cuts invoice preparation time by ~90% while maintaining full auditability.
+# Contract-to-Invoice Automation Agent
 
-Business Problem
-In HR and staffing operations, generating monthly client invoices requires cross-referencing dense Statement of Work (SOW) clauses against dynamic employee trackers. Manual processing leads to:
+**An Enterprise Agentic AI System for Intelligent Contract Processing and Automated Billing**
 
-High turnaround times (hours per billing cycle)
+An enterprise AI agent built on **Kogo OS** that automates end-to-end invoice generation from unstructured staffing contracts (PDF/SOW) and workforce spreadsheets (Excel/CSV).
 
-Calculation errors across tiered headcount fees, referral splits, and currency conversions
+Combining LLM-based extraction, deterministic rule validation, modular skill orchestration, and persistent memory, the system streamlines invoice preparation while maintaining calculation accuracy, transparency, and auditability.
 
-Inconsistent audit trails when rules or employee statuses change mid-month
+---
 
-Architecture & Pipeline
-The agent orchestrates 20 modular skills across ingestion, rule mapping, calculation, and human-in-the-loop (HITL) verification:                                                                       
-[Contract PDF / SOW] ──▶ pdf_extractor (with OCR fallback) ──▶ rule_extractor & rules_structurer
-                                                                          │
-[Workforce Excel/CSV] ─▶ excel_extractor & data_normalizer ───────▶ rule_mapper ◀──▶ [4-Tier SQLite Memory]
-                                                                          │
-                                                            ┌─────────────┴─────────────┐
-                                                            ▼                           ▼
-                                                 time_series (Headcount)     fee_calculator & payment_splitter
-                                                            │                           │
-                                                            └─────────────┬─────────────┘
-                                                                          ▼
-                                                                  invoice_validator
-                                                               (HITL on low confidence)
-                                                                          │
-                                                                          ▼
-                                                     [HTML / DOCX / PDF Invoice + Audit Log]
+## Overview
 
-Core Pipeline Stages
-Document Ingestion & Normalization: Parses SOW contracts (pdf with OCR fallback) and standardizes messy employee spreadsheets (excel_extractor, data_normalizer).
+### Business Problem
 
-Rule Extraction & Mapping: Extracts canonical billing rules (rule_extractor, rules_structurer) and maps each employee record to applicable contract clauses (rule_mapper).
+In HR and staffing operations, monthly client invoicing requires cross-referencing complex Statement of Work (SOW) clauses against constantly changing employee records.
 
-Time-Series Headcount & Fee Computation:
+Manual processing introduces several operational challenges:
 
-OSS (Operations Support Services): Tracks monthly active headcount (time_series) and applies tiered monthly management pricing.
+- **Time-intensive workflows:** Hours spent reviewing contracts and reconciling workforce records.
+- **Calculation inconsistencies:** Errors in tiered headcount fees, referral splits, and currency conversions.
+- **Limited traceability:** Difficulty maintaining consistent audit trails when employee statuses and billing rules change mid-month.
 
-TA (Talent Acquisition): Calculates placement fees by CTC, role category, and Referral vs. GDC status, splitting payouts into Sourcing, Acceptance, and Balance tranches with USD-to-INR conversion (fee_calculator, payment_splitter).
+### Solution
 
-Validation & Audit Reporting: Verifies line-item math against contract constraints (invoice_validator), triggers Human-in-the-Loop review when mapping confidence drops, and outputs multi-format invoices alongside a full audit trail (invoice_visual_formatter, audit_skill).
+The Contract-to-Invoice Agent automates this workflow through 20 modular skills orchestrated on Kogo OS, combining document intelligence, business-rule mapping, automated calculations, persistent memory, and Human-in-the-Loop (HITL) validation.
 
-4-Tier Persistent Memory (mem_store.py)
-Rather than statelessly re-interpreting contracts on every run, the agent uses a SQLite memory store with full-text search:
+---
 
-Static Memory: Versioned canonical business rules, fee tables, and approved column schemas.
+## System Architecture
 
-Dynamic Memory: Session-isolated workspace for intermediate pipeline artifacts (auto-expires after 72 hours).
+### End-to-End Processing Pipeline
 
-Learned Memory: Verified mappings and rule patterns promoted from Dynamic memory once confidence reaches >= 0.9 with human sign-off.
+```mermaid
+flowchart TD
+    A["Contract PDF / SOW"] --> B["PDF Extractor<br/>OCR Fallback"]
+    C["Workforce Excel / CSV"] --> D["Excel Extractor<br/>Data Normalizer"]
 
-Problem Memory: Logs edge cases (e.g., total TA fees falling below advance payouts) and parsing anomalies to prevent repeat errors.
+    B --> E["Rule Extractor"]
+    E --> F["Rules Structurer"]
+    D --> G["Rule Mapper"]
+    F --> G
 
-Inputs & Outputs
-Inputs
-data/sample_contract.md (or .pdf) — Statement of Work containing OSS tiers, TA fee percentages, tranche schedules, and FX terms.
+    H[("Four-Tier SQLite Memory")] <--> G
 
-data/sample_workforce.csv (or .xlsx) — Employee roster with joining/exit dates, CTC, role, and sourcing channel (Referral vs. GDC).
+    G --> I["Time-Series Headcount"]
+    G --> J["Fee Calculator"]
+    I --> J
+    J --> K["Payment Splitter"]
 
-Outputs
-outputs/sample_invoice.html / .docx / .pdf — Formatted, itemized client invoice.
+    K --> L["Invoice Validator"]
+    L --> M{"HITL Review Required?"}
 
-reports/agent_report.md — Line-by-line audit log detailing rule matches, tranche splits, and validation checks.
+    M -->|Yes| N["Human Review"]
+    N --> O["Invoice Generation"]
+    M -->|No| O
 
-Project Structure
+    O --> P["HTML / DOCX / PDF Invoice"]
+    O --> Q["Audit Report"]
+```
+
+---
+
+## Core Pipeline
+
+### 01. Document Ingestion & Normalization
+
+Processes unstructured contracts and workforce datasets into standardized information.
+
+- `pdf_extractor` – Extracts contract content with OCR fallback.
+- `excel_extractor` – Processes employee workbooks and CSV files.
+- `data_normalizer` – Standardizes inconsistent workforce records.
+
+### 02. Rule Extraction & Mapping
+
+Converts contractual billing clauses into structured rules and maps employee records to the applicable conditions.
+
+- `rule_extractor` – Identifies billing clauses and contractual conditions.
+- `rules_structurer` – Converts extracted rules into canonical structures.
+- `rule_mapper` – Matches employee records against applicable contract rules.
+
+### 03. Time-Series Headcount & Fee Computation
+
+**OSS – Operations Support Services**
+
+- Tracks monthly active employee headcount using `time_series`.
+- Applies contract-defined tiered monthly management fees.
+
+**TA – Talent Acquisition**
+
+- Calculates placement fees based on CTC and role category.
+- Handles Referral vs. GDC sourcing classifications.
+- Splits payments into Sourcing, Acceptance, and Balance tranches.
+- Applies USD-to-INR currency conversion.
+
+Key skills: `fee_calculator`, `payment_splitter`, `time_series`.
+
+### 04. Validation & Audit Reporting
+
+Ensures invoice calculations comply with contractual conditions.
+
+- `invoice_validator` – Validates line-item calculations against contract rules.
+- HITL checkpoints – Escalates low-confidence mappings for human verification.
+- `invoice_visual_formatter` – Generates formatted invoice documents.
+- `audit_skill` – Produces detailed calculation and validation records.
+
+---
+
+## Persistent Memory Architecture
+
+### Four-Tier SQLite Memory Engine
+
+Implemented through `memory/mem_store.py`, the system uses a persistent SQLite memory architecture with full-text search to retain business context across invoice processing sessions.
+
+| Memory Layer | Responsibility |
+|---|---|
+| **Static Memory** | Stores versioned canonical business rules, fee tables, and approved column schemas. |
+| **Dynamic Memory** | Maintains session-isolated intermediate pipeline artifacts with automatic 72-hour expiry. |
+| **Learned Memory** | Promotes verified mappings and rule patterns from Dynamic Memory after confidence reaches ≥ 0.9 and human sign-off. |
+| **Problem Memory** | Records edge cases, calculation anomalies, and parsing issues to prevent recurring errors. |
+
+This architecture reduces repeated interpretation of contractual rules and enables the system to reuse verified business knowledge.
+
+---
+
+## Technology & Capabilities
+
+| Component | Technology / Approach |
+|---|---|
+| Agent Orchestration | Kogo OS |
+| Document Intelligence | PDF Extraction, OCR |
+| Language Processing | LLM-based Extraction |
+| Data Processing | Excel, CSV |
+| Business Logic | Deterministic Rule Validation |
+| Persistent Storage | SQLite |
+| Memory Retrieval | Full-Text Search |
+| Human Verification | HITL |
+| Document Generation | HTML, DOCX, PDF |
+
+---
+
+## Inputs & Outputs
+
+### Input Data
+
+| Input | Description |
+|---|---|
+| `data/sample_contract.md` | Sample SOW containing OSS tiers, TA fee percentages, tranche schedules, and FX terms. |
+| `data/sample_workforce.csv` | Synthetic employee roster containing joining/exit dates, CTC, role, and sourcing channel. |
+
+PDF and Excel formats are also supported.
+
+### Generated Outputs
+
+| Output | Description |
+|---|---|
+| `outputs/sample_invoice.html` | Formatted HTML invoice. |
+| `outputs/sample_invoice.docx` | Editable Word invoice. |
+| `outputs/sample_invoice.pdf` | PDF invoice. |
+| `reports/agent_report.md` | Detailed audit report covering rule matches, tranche splits, and validation checks. |
+
+---
+
+## Project Structure
+
+```text
 contract-to-invoice-agent/
-├── skills/                  # 20 modular Kogo OS skills (ingestion, mapping, math, audit)
+│
+├── skills/                  # 20 modular Kogo OS skills
+│   ├── ingestion/
+│   ├── extraction/
+│   ├── mapping/
+│   ├── calculation/
+│   └── validation/
+│
 ├── memory/
-│   └── mem_store.py         # 4-tier SQLite memory engine (Static, Dynamic, Learned, Problem)
+│   └── mem_store.py         # Four-tier SQLite memory engine
+│
 ├── data/
-│   ├── sample_contract.md   # Anonymized SOW contract rules
-│   └── sample_workforce.csv # Synthetic employee dataset
+│   ├── sample_contract.md
+│   └── sample_workforce.csv
+│
 ├── outputs/
-│   └── sample_invoice.md    # Generated invoice output
+│   └── sample_invoice.md
+│
 ├── reports/
-│   └── agent_report.md      # Calculation audit & validation summary
+│   └── agent_report.md
+│
 └── README.md
-Known Limitations & Roadmap
-Balance Tranche Billing Timing: Currently, the payment_splitter skill triggers the final Balance tranche in the same billing month as the employee's joining date rather than deferring it to the post-probation milestone month. Updating the tranche offset rule in payment_splitter is the next planned refinement.
+```
 
-Interactive Review UI: Wrapping the HITL validation checkpoints in a lightweight web dashboard for finance reviewers.
+---
 
-Disclaimer
+## Known Limitations & Future Enhancements
+
+### Current Limitations
+
+**Balance Tranche Billing Timing**
+
+Currently, the `payment_splitter` skill triggers the final Balance tranche in the same billing month as the employee's joining date rather than deferring it to the post-probation milestone month.
+
+### Planned Enhancements
+
+- Refine tranche-offset logic to support post-probation billing milestones.
+- Develop a lightweight interactive web dashboard for finance reviewers.
+- Extend Human-in-the-Loop validation through a dedicated review interface.
+
+---
+
+## Disclaimer
+
 All contracts, employee records, and financial figures in this repository use anonymized, synthetic data created strictly for demonstration purposes.
+
+---
+
+**Built with Kogo OS | Agentic AI · Intelligent Automation · Enterprise Workflows**
